@@ -469,6 +469,7 @@
         </div>
         <div class="midi-right">
           <span id="midi-last-note" class="badge">MIDI ล่าสุด: -</span>
+          <button id="btn-any-octave" type="button" class="btn" title="เปิดหากต้องการให้กดโน้ตชื่อตรงกันได้ทุกอ็อกเทฟ">อ็อกเทฟ: ตรงช่วง</button>
           <button id="btn-sound" type="button" class="btn" title="ปิดเสียงเว็บเมื่อใช้ลำโพงจากเปียโนจริง">เสียงเว็บ: เปิด</button>
         </div>
       </div>
@@ -650,6 +651,7 @@
     let customWeakPool = null;
     let labelMode = 'landmarks';
     let soundEnabled = true;
+    let anyOctave = false;
     let midiAccess = null;
     let midiDeviceName = '';
 
@@ -682,6 +684,7 @@
     const btnMidi = document.getElementById('btn-midi');
     const midiStatus = document.getElementById('midi-status');
     const midiLastNote = document.getElementById('midi-last-note');
+    const btnAnyOctave = document.getElementById('btn-any-octave');
     const btnSound = document.getElementById('btn-sound');
 
     const tabBtns = document.querySelectorAll('.tab-btn');
@@ -766,26 +769,45 @@
       return `${name}${octave}`;
     }
 
-    function bindMidiInputs() {
+    async function bindMidiInputs() {
       if (!midiAccess) return;
-      const inputs = Array.from(midiAccess.inputs.values());
-      inputs.forEach((input) => {
-        input.onmidimessage = onMidiMessage;
-      });
+      const inputs = Array.from(midiAccess.inputs.values()).filter(i => i.state === 'connected');
+      const openedNames = [];
+      const lockedNames = [];
 
-      if (inputs.length > 0) {
-        midiDeviceName = inputs.map(i => i.name || 'MIDI Piano').join(', ');
+      for (const input of inputs) {
+        try {
+          input.onmidimessage = onMidiMessage;
+          await input.open();
+          if (input.connection === 'open') {
+            openedNames.push(input.name || 'MIDI Piano');
+          } else {
+            lockedNames.push(input.name || 'MIDI Piano');
+          }
+        } catch (err) {
+          lockedNames.push(input.name || 'MIDI Piano');
+        }
+      }
+
+      if (openedNames.length > 0) {
+        midiDeviceName = openedNames.join(', ');
         btnMidi.textContent = 'เชื่อมต่อ MIDI แล้ว';
         btnMidi.className = 'btn btn-success';
         midiStatus.textContent = `[เชื่อมต่อแล้ว] ${midiDeviceName}`;
         midiStatus.className = 'badge ok';
 
-        // Auto-mute web sound to avoid double audio with real digital piano
         if (soundEnabled) {
           soundEnabled = false;
           btnSound.textContent = 'เสียงเว็บ: ปิด';
         }
         setFeedback(`เชื่อมต่อ ${midiDeviceName} เรียบร้อย กดคีย์บนเปียโนจริงได้เลยครับ`, 'success');
+      } else if (lockedNames.length > 0) {
+        midiDeviceName = '';
+        btnMidi.textContent = 'เชื่อมใหม่';
+        btnMidi.className = 'btn btn-error';
+        midiStatus.textContent = `[พอร์ตถูกจอง] ${lockedNames.join(', ')} ถูกโปรแกรมอื่นใช้งานอยู่`;
+        midiStatus.className = 'badge err';
+        setFeedback('พบเปียโนแต่พอร์ตถูกจองอยู่ — ปิด Synthesia ให้สนิท แล้วกด F5 รีเฟรชหน้าเว็บนี้ครับ', 'error');
       } else {
         midiDeviceName = '';
         btnMidi.textContent = 'เชื่อมเปียโน MIDI';
@@ -796,6 +818,7 @@
     }
 
     function onMidiMessage(e) {
+      if (!e.data || e.data.length < 3) return;
       const [statusByte, noteNum, velocity] = e.data;
       const cmd = statusByte & 0xf0;
       if (cmd !== 0x90 || velocity === 0) return;
@@ -803,7 +826,9 @@
       const noteName = midiNoteToName(noteNum);
       const letter = noteName[0];
       const thai = noteName.includes('#') ? `${KEY_THAI[letter]}#` : KEY_THAI[letter];
-      midiLastNote.textContent = `MIDI ล่าสุด: ${noteName} (${thai})`;
+      midiLastNote.textContent = `MIDI ล่าสุด: ${noteName} (${thai}) #${noteNum}`;
+      midiLastNote.className = 'badge ok';
+      setTimeout(() => { midiLastNote.className = 'badge'; }, 500);
 
       if (noteName.includes('#')) {
         const blackBtn = pianoContainer.querySelector(`[data-black="${noteName}"]`);
@@ -819,19 +844,37 @@
         return;
       }
 
-      const btn = pianoContainer.querySelector(`[data-key="${noteName}"]`);
+      let resolvedKey = noteName;
+      let btn = pianoContainer.querySelector(`[data-key="${resolvedKey}"]`);
+
+      // If anyOctave mode is ON, match the same note letter on the displayed keyboard
+      if (!btn && anyOctave) {
+        const target = NOTES[currentNoteKey];
+        const targetKeyId = target ? (target.keyId || target.id) : null;
+        if (targetKeyId && targetKeyId[0] === letter) {
+          resolvedKey = targetKeyId;
+          btn = pianoContainer.querySelector(`[data-key="${resolvedKey}"]`);
+        } else {
+          const fallback = PLANS[focusId].keys.find(k => k[0] === letter);
+          if (fallback) {
+            resolvedKey = fallback;
+            btn = pianoContainer.querySelector(`[data-key="${resolvedKey}"]`);
+          }
+        }
+      }
+
       if (btn) {
         btn.classList.add('is-pressed');
         setTimeout(() => btn.classList.remove('is-pressed'), 160);
-        handleKeyPress(noteName, btn);
+        handleKeyPress(resolvedKey, btn);
       } else {
         const allowed = PLANS[focusId].keys;
         const firstKey = allowed[0];
         const lastKey = allowed[allowed.length - 1];
         const target = NOTES[currentNoteKey];
         const targetMidi = (target.octave + 1) * 12;
-        const dir = noteNum < targetMidi ? 'สูงขึ้น' : 'ต่ำลง';
-        setFeedback(`MIDI กด ${noteName} (อยู่นอกช่วง ${firstKey}-${lastKey}) ลองขยับมือ${dir}ครับ`, 'error');
+        const dir = noteNum < targetMidi ? 'ไปทางขวา (เสียงสูงขึ้น)' : 'ไปทางซ้าย (เสียงต่ำลง)';
+        setFeedback(`MIDI กด ${noteName} (${thai}) อยู่นอกช่วง ${firstKey}-${lastKey} — ขยับมือ${dir} หรือกดปุ่ม "อ็อกเทฟ: รับทุกช่วง"`, 'error');
       }
     }
 
@@ -844,8 +887,8 @@
       }
       try {
         midiAccess = await navigator.requestMIDIAccess({ sysex: false });
-        midiAccess.onstatechange = () => bindMidiInputs();
-        bindMidiInputs();
+        midiAccess.onstatechange = () => { bindMidiInputs(); };
+        await bindMidiInputs();
       } catch (err) {
         btnMidi.textContent = 'เชื่อม MIDI ไม่สำเร็จ';
         btnMidi.className = 'btn btn-error';
@@ -1376,6 +1419,13 @@
     });
 
     btnMidi.addEventListener('click', connectMidi);
+
+    btnAnyOctave.addEventListener('click', () => {
+      anyOctave = !anyOctave;
+      btnAnyOctave.textContent = anyOctave ? 'อ็อกเทฟ: รับทุกช่วง' : 'อ็อกเทฟ: ตรงช่วง';
+      btnAnyOctave.className = anyOctave ? 'btn btn-success' : 'btn';
+      setFeedback(anyOctave ? 'เปิดโหมดรับทุกอ็อกเทฟแล้ว กดโน้ตชื่อเดียวกันได้ทุกช่วงบนเปียโนครับ' : 'กลับเป็นโหมดอ็อกเทฟตรงช่วงแล้วครับ', 'accent');
+    });
 
     btnSound.addEventListener('click', () => {
       soundEnabled = !soundEnabled;
