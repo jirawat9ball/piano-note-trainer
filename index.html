@@ -1,0 +1,1474 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Piano Note Trainer - ฝึกอ่านโน้ตเปียโน (รองรับ Web MIDI)</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-muted: #f1f5f9;
+      --border: #cbd5e1;
+      --border-soft: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --primary-text: #ffffff;
+      --success: #15803d;
+      --success-bg: #dcfce7;
+      --error: #dc2626;
+      --error-bg: #fee2e2;
+      --warning: #b45309;
+      --warning-bg: #fef3c7;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #0f172a;
+        --surface: #1e293b;
+        --surface-muted: #0f172a;
+        --border: #475569;
+        --border-soft: #334155;
+        --text: #f8fafc;
+        --text-muted: #94a3b8;
+        --primary: #3b82f6;
+        --primary-hover: #2563eb;
+        --primary-text: #ffffff;
+        --success: #4ade80;
+        --success-bg: rgba(22, 163, 74, 0.18);
+        --error: #f87171;
+        --error-bg: rgba(220, 38, 38, 0.18);
+        --warning: #fbbf24;
+        --warning-bg: rgba(217, 119, 6, 0.18);
+        --shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+      }
+    }
+
+    :root[data-theme="dark"] {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-muted: #0f172a;
+      --border: #475569;
+      --border-soft: #334155;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --primary-text: #ffffff;
+      --success: #4ade80;
+      --success-bg: rgba(22, 163, 74, 0.18);
+      --error: #f87171;
+      --error-bg: rgba(220, 38, 38, 0.18);
+      --warning: #fbbf24;
+      --warning-bg: rgba(217, 119, 6, 0.18);
+      --shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Noto Sans Thai', 'Sarabun', 'Segoe UI', system-ui, -apple-system, sans-serif;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .app {
+      max-width: 920px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border-soft);
+      border-radius: 12px;
+      padding: 14px 16px;
+      box-shadow: var(--shadow);
+    }
+
+    .header-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .title-group h1 {
+      margin: 0;
+      font-size: 1.15rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .title-group p {
+      margin: 2px 0 0;
+      font-size: 0.82rem;
+      color: var(--text-muted);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 7px 12px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      font-family: inherit;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      transition: background 120ms ease, border-color 120ms ease, transform 80ms ease;
+    }
+
+    .btn:hover { background: var(--surface-muted); }
+    .btn:active { transform: translateY(1px); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    .btn-primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: var(--primary-text);
+    }
+    .btn-primary:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
+
+    .btn-success {
+      background: var(--success-bg);
+      border-color: var(--success);
+      color: var(--success);
+    }
+
+    .btn-error {
+      background: var(--error-bg);
+      border-color: var(--error);
+      color: var(--error);
+    }
+
+    .select {
+      padding: 7px 10px;
+      font-size: 0.82rem;
+      font-family: inherit;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+    }
+
+    .midi-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .midi-left, .midi-right {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      border: 1px solid var(--border-soft);
+      background: var(--surface-muted);
+      color: var(--text-muted);
+    }
+    .badge.ok { border-color: var(--success); background: var(--success-bg); color: var(--success); }
+    .badge.err { border-color: var(--error); background: var(--error-bg); color: var(--error); }
+    .badge.warn { border-color: var(--warning); background: var(--warning-bg); color: var(--warning); }
+
+    .tabs {
+      display: inline-flex;
+      background: var(--surface-muted);
+      border: 1px solid var(--border-soft);
+      border-radius: 9px;
+      padding: 3px;
+      gap: 3px;
+    }
+
+    .tab-btn {
+      padding: 6px 12px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      font-family: inherit;
+      border: none;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: background 120ms ease, color 120ms ease;
+    }
+
+    .tab-btn.active {
+      background: var(--primary);
+      color: var(--primary-text);
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: var(--border-soft);
+      overflow: hidden;
+      margin-bottom: 12px;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 100%;
+      background: var(--primary);
+      transition: width 250ms linear, background 200ms ease;
+    }
+
+    .controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border-soft);
+      margin-bottom: 12px;
+    }
+
+    .controls-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .timer-pill {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+      font-size: 1rem;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-muted);
+      color: var(--primary);
+      min-width: 68px;
+      text-align: center;
+    }
+    .timer-pill.urgent { color: var(--error); border-color: var(--error); }
+
+    .stats-inline {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+      font-size: 0.84rem;
+      color: var(--text-muted);
+    }
+    .stats-inline strong { color: var(--text); }
+
+    .staff-box {
+      width: 100%;
+      background: var(--surface-muted);
+      border: 1px solid var(--border-soft);
+      border-radius: 10px;
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .staff-box svg {
+      width: 100%;
+      max-width: 560px;
+      height: 172px;
+      display: block;
+    }
+
+    .summary-box {
+      background: var(--surface-muted);
+      border: 1px solid var(--border-soft);
+      border-radius: 10px;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .summary-stat {
+      background: var(--surface);
+      border: 1px solid var(--border-soft);
+      border-radius: 8px;
+      padding: 10px;
+      text-align: center;
+    }
+
+    .summary-stat .label { font-size: 0.78rem; color: var(--text-muted); }
+    .summary-stat .val {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 1.15rem;
+      font-weight: 700;
+      margin-top: 2px;
+    }
+
+    .feedback-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin: 12px 0;
+      min-height: 32px;
+    }
+
+    .feedback-msg {
+      font-size: 0.88rem;
+      color: var(--text-muted);
+    }
+    .feedback-msg.success { color: var(--success); font-weight: 600; }
+    .feedback-msg.error { color: var(--error); font-weight: 600; }
+    .feedback-msg.accent { color: var(--primary); font-weight: 600; }
+
+    .piano-scroll {
+      width: 100%;
+      overflow-x: auto;
+      padding-bottom: 4px;
+    }
+
+    .piano {
+      position: relative;
+      display: flex;
+      height: 158px;
+      min-width: 320px;
+      width: 100%;
+      border-top: 5px solid var(--border);
+      border-bottom-left-radius: 8px;
+      border-bottom-right-radius: 8px;
+      user-select: none;
+    }
+
+    .piano-white {
+      position: relative;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      padding-bottom: 10px;
+      background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%);
+      color: #1e293b;
+      border: 1px solid #cbd5e1;
+      border-top: none;
+      border-bottom-left-radius: 7px;
+      border-bottom-right-radius: 7px;
+      cursor: pointer;
+      font-family: inherit;
+      transition: background 90ms ease, transform 70ms ease;
+    }
+    .piano-white:hover { background: linear-gradient(180deg, #f8fafc 0%, #e2e8f0 100%); }
+    .piano-white:active, .piano-white.is-pressed { transform: translateY(1px); background: #dbeafe; }
+    .piano-white.is-correct { background: #bbf7d0 !important; border-color: #16a34a !important; }
+    .piano-white.is-wrong { background: #fecaca !important; border-color: #dc2626 !important; }
+    .piano-white.is-selected { background: #bfdbfe !important; border-color: #2563eb !important; }
+
+    .key-letter { font-size: 0.82rem; font-weight: 700; line-height: 1.1; color: #475569; }
+    .key-letter.landmark { color: #1d4ed8; }
+    .key-thai { font-size: 0.74rem; color: #64748b; margin-top: 2px; }
+
+    .piano-black {
+      position: absolute;
+      top: 0;
+      z-index: 10;
+      height: 58%;
+      background: linear-gradient(180deg, #334155 0%, #0f172a 100%);
+      border: 1px solid #020617;
+      border-top: none;
+      border-bottom-left-radius: 5px;
+      border-bottom-right-radius: 5px;
+      box-shadow: 0 3px 5px rgba(0, 0, 0, 0.35);
+      cursor: pointer;
+      transition: background 90ms ease, transform 70ms ease;
+    }
+    .piano-black:active, .piano-black.is-pressed {
+      transform: translateY(1px);
+      background: #475569;
+    }
+
+    .history-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 10px;
+    }
+
+    .history-item {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: var(--surface-muted);
+      border: 1px solid var(--border-soft);
+      font-size: 0.82rem;
+    }
+
+    .hidden { display: none !important; }
+
+    @media (max-width: 600px) {
+      body { padding: 10px; }
+      .card { padding: 12px; }
+      .piano { height: 136px; }
+      .staff-box svg { height: 148px; }
+      .summary-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+
+    <!-- Header -->
+    <div class="card">
+      <div class="header-row">
+        <div class="title-group">
+          <h1>Piano Note Trainer (Web MIDI)</h1>
+          <p>แบบฝึกหัดอ่านโน้ตเปียโนด้วยระบบจุดอ้างอิง เชื่อมต่อเปียโน USB MIDI ได้โดยตรงบน Chrome / Edge</p>
+        </div>
+        <div class="controls-group">
+          <button id="btn-theme" type="button" class="btn">สลับโหมดสี</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MIDI Connection Bar -->
+    <div class="card">
+      <div class="midi-bar">
+        <div class="midi-left">
+          <button id="btn-midi" type="button" class="btn btn-primary">เชื่อมเปียโน MIDI</button>
+          <span id="midi-status" class="badge">[ยังไม่เชื่อมต่อ] ปิด Synthesia ก่อนกดเชื่อม</span>
+        </div>
+        <div class="midi-right">
+          <span id="midi-last-note" class="badge">MIDI ล่าสุด: -</span>
+          <button id="btn-sound" type="button" class="btn" title="ปิดเสียงเว็บเมื่อใช้ลำโพงจากเปียโนจริง">เสียงเว็บ: เปิด</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main Trainer Card -->
+    <div class="card">
+      <div class="progress-track">
+        <div id="timer-bar" class="progress-fill"></div>
+      </div>
+
+      <!-- Mode & Settings Row -->
+      <div class="controls-row">
+        <div class="controls-group">
+          <div class="tabs" role="tablist">
+            <button data-mode="daily" type="button" class="tab-btn active">ซ้อม 3 ด่าน (5 นาที)</button>
+            <button data-mode="free" type="button" class="tab-btn">ฝึกอิสระ</button>
+            <button data-mode="explore" type="button" class="tab-btn">กดดูตำแหน่ง</button>
+          </div>
+          <select id="focus-select" class="select">
+            <option value="treble">มือขวา (กุญแจซอล C4-C5)</option>
+            <option value="bass">มือซ้าย (กุญแจฟา C3-C4)</option>
+            <option value="both">2 มือ (Grand Staff C3-C5)</option>
+          </select>
+          <select id="stage-select" class="select">
+            <option value="0">ด่าน 1: อุ่นเครื่องจุดอ้างอิง (1 นาที)</option>
+            <option value="1">ด่าน 2: ฝึกอ่านเต็มช่วง (3 นาที)</option>
+            <option value="2">ด่าน 3: ทดสอบปิดชื่อคีย์ (1 นาที)</option>
+          </select>
+          <select id="free-duration-select" class="select hidden">
+            <option value="0">ไม่จับเวลา</option>
+            <option value="60">จับเวลา 1 นาที</option>
+            <option value="180">จับเวลา 3 นาที</option>
+            <option value="300" selected>จับเวลา 5 นาที</option>
+          </select>
+        </div>
+
+        <div class="controls-group" id="timer-controls">
+          <span id="timer-display" class="timer-pill">01:00</span>
+          <button id="btn-toggle-timer" type="button" class="btn">เริ่ม</button>
+          <button id="btn-reset" type="button" class="btn">เริ่มใหม่</button>
+          <div class="stats-inline">
+            ถูก <strong id="stat-correct">0</strong> | เฉลี่ย <strong id="stat-speed">-</strong>
+          </div>
+        </div>
+      </div>
+
+      <!-- Staff Panel -->
+      <div id="staff-panel" class="staff-box">
+        <svg id="staff-svg" viewBox="0 0 460 154" role="img" aria-label="บรรทัด 5 เส้นแสดงตัวโน้ต"></svg>
+      </div>
+
+      <!-- Summary Panel -->
+      <div id="summary-panel" class="summary-box hidden">
+        <div class="header-row">
+          <strong id="summary-title">[ครบเวลา] สรุปผลการฝึก</strong>
+          <span id="summary-badge" class="badge"></span>
+        </div>
+        <div class="summary-grid">
+          <div class="summary-stat">
+            <div class="label">ตอบถูกทั้งหมด</div>
+            <div id="sum-correct" class="val">0 ตัว</div>
+          </div>
+          <div class="summary-stat">
+            <div class="label">ความแม่นยำ</div>
+            <div id="sum-acc" class="val" style="color: var(--success);">0%</div>
+          </div>
+          <div class="summary-stat">
+            <div class="label">ความเร็วเฉลี่ย (เป้า &lt; 2.0 วิ)</div>
+            <div id="sum-speed" class="val" style="color: var(--primary);">-</div>
+          </div>
+        </div>
+        <div class="header-row">
+          <div id="sum-weak" style="font-size: 0.85rem; color: var(--text-muted);"></div>
+          <div class="controls-group">
+            <button id="btn-copy-result" type="button" class="btn">คัดลอกผลสรุป</button>
+            <button id="btn-drill-weak" type="button" class="btn hidden">ซ้อมเฉพาะตัวที่พลาด (1 นาที)</button>
+            <button id="btn-next-action" type="button" class="btn btn-primary">ไปด่านถัดไป</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Feedback & Quick Actions -->
+      <div class="feedback-row">
+        <div id="feedback-text" class="feedback-msg">
+          กดปุ่ม "เชื่อมเปียโน MIDI" ด้านบน แล้วกดคีย์เปียโนจริงเพื่อเริ่มจับเวลาได้ทันที
+        </div>
+        <div class="controls-group">
+          <button id="btn-labels" type="button" class="btn">คีย์: จุดอ้างอิง</button>
+          <button id="btn-hint" type="button" class="btn">คำใบ้</button>
+        </div>
+      </div>
+
+      <!-- Interactive Piano -->
+      <div class="piano-scroll">
+        <div id="piano-container" class="piano"></div>
+      </div>
+    </div>
+
+    <!-- Practice History -->
+    <div class="card">
+      <div class="header-row">
+        <strong style="font-size: 0.92rem;">ประวัติการซ้อมล่าสุด (บันทึกในเครื่อง)</strong>
+        <div class="controls-group">
+          <button id="btn-copy-latest" type="button" class="btn hidden">คัดลอกผลล่าสุด</button>
+          <button id="btn-clear-history" type="button" class="btn">ล้างประวัติ</button>
+        </div>
+      </div>
+      <div id="history-list" class="history-list"></div>
+    </div>
+
+  </div>
+
+  <script>
+    const NOTES = {
+      C3: { id: 'C3', letter: 'C', thai: 'โด', octave: 3, freq: 130.81, clef: 'bass', y: 84, ledger: null, hint: 'จุดอ้างอิงกุญแจฟา: C3 (โดต่ำ) อยู่ช่องที่ 2' },
+      D3: { id: 'D3', letter: 'D', thai: 'เร', octave: 3, freq: 146.83, clef: 'bass', y: 76, ledger: null, hint: 'อยู่เส้นที่ 3 (สูงกว่าจุดอ้างอิง C3 ช่องที่ 2 ขึ้นมา 1 ขั้น)' },
+      E3: { id: 'E3', letter: 'E', thai: 'มี', octave: 3, freq: 164.81, clef: 'bass', y: 68, ledger: null, hint: 'อยู่ช่องที่ 3 (ต่ำกว่าจุดอ้างอิง F3 เส้นที่ 4 ลงมา 1 ขั้น)' },
+      F3: { id: 'F3', letter: 'F', thai: 'ฟา', octave: 3, freq: 174.61, clef: 'bass', y: 60, ledger: null, hint: 'จุดอ้างอิงกุญแจฟา: F3 (ฟา) อยู่เส้นที่ 4 ระหว่างจุด 2 จุด' },
+      G3: { id: 'G3', letter: 'G', thai: 'ซอล', octave: 3, freq: 196.00, clef: 'bass', y: 52, ledger: null, hint: 'อยู่ช่องที่ 4 (สูงกว่าจุดอ้างอิง F3 เส้นที่ 4 ขึ้นมา 1 ขั้น)' },
+      A3: { id: 'A3', letter: 'A', thai: 'ลา', octave: 3, freq: 220.00, clef: 'bass', y: 44, ledger: null, hint: 'อยู่เส้นที่ 5 บนสุด (ข้ามจาก F3 ขึ้นมา 1 เส้น)' },
+      B3: { id: 'B3', letter: 'B', thai: 'ที', octave: 3, freq: 246.94, clef: 'bass', y: 36, ledger: null, hint: 'วางบนเส้นที่ 5 (ต่ำกว่า C4 โดกลางลงมา 1 ขั้น)' },
+      C4_bass: { id: 'C4', keyId: 'C4', letter: 'C', thai: 'โดกลาง', octave: 4, freq: 261.63, clef: 'bass', y: 28, ledger: 28, hint: 'จุดอ้างอิง: C4 (โดกลาง) เส้นน้อยด้านบน 1 เส้น' },
+
+      C4_treble: { id: 'C4', keyId: 'C4', letter: 'C', thai: 'โดกลาง', octave: 4, freq: 261.63, clef: 'treble', y: 124, ledger: 124, hint: 'จุดอ้างอิง: C4 (โดกลาง) เส้นน้อยด้านล่าง 1 เส้น' },
+      D4: { id: 'D4', letter: 'D', thai: 'เร', octave: 4, freq: 293.66, clef: 'treble', y: 116, ledger: null, hint: 'ห้อยใต้เส้นที่ 1 (สูงกว่า C4 โดกลางขึ้นมา 1 ขั้น)' },
+      E4: { id: 'E4', letter: 'E', thai: 'มี', octave: 4, freq: 329.63, clef: 'treble', y: 108, ledger: null, hint: 'อยู่เส้นที่ 1 ล่างสุด (ต่ำกว่า G4 เส้นที่ 2 ลงมา 1 เส้น)' },
+      F4: { id: 'F4', letter: 'F', thai: 'ฟา', octave: 4, freq: 349.23, clef: 'treble', y: 100, ledger: null, hint: 'อยู่ช่องที่ 1 (ต่ำกว่าจุดอ้างอิง G4 เส้นที่ 2 ลงมา 1 ขั้น)' },
+      G4: { id: 'G4', letter: 'G', thai: 'ซอล', octave: 4, freq: 392.00, clef: 'treble', y: 92, ledger: null, hint: 'จุดอ้างอิงกุญแจซอล: G4 (ซอล) เส้นที่ 2 ตรงหัวม้วนกุญแจซอล' },
+      A4: { id: 'A4', letter: 'A', thai: 'ลา', octave: 4, freq: 440.00, clef: 'treble', y: 84, ledger: null, hint: 'อยู่ช่องที่ 2 (สูงกว่าจุดอ้างอิง G4 เส้นที่ 2 ขึ้นมา 1 ขั้น)' },
+      B4: { id: 'B4', letter: 'B', thai: 'ที', octave: 4, freq: 493.88, clef: 'treble', y: 76, ledger: null, hint: 'อยู่เส้นที่ 3 เส้นกลาง (ต่ำกว่า C5 ช่องที่ 3 ลงมา 1 ขั้น)' },
+      C5: { id: 'C5', letter: 'C', thai: 'โดสูง', octave: 5, freq: 523.25, clef: 'treble', y: 68, ledger: null, hint: 'จุดอ้างอิงกุญแจซอล: C5 (โดสูง) อยู่ช่องที่ 3' }
+    };
+
+    const BLACK_FREQS = {
+      'C#3': 138.59, 'D#3': 155.56, 'F#3': 185.00, 'G#3': 207.65, 'A#3': 233.08,
+      'C#4': 277.18, 'D#4': 311.13, 'F#4': 369.99, 'G#4': 415.30, 'A#4': 466.16
+    };
+
+    const CHROMATIC = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+    const KEY_THAI = { C: 'โด', D: 'เร', E: 'มี', F: 'ฟา', G: 'ซอล', A: 'ลา', B: 'ที' };
+
+    const PLANS = {
+      treble: {
+        name: 'มือขวา (กุญแจซอล)',
+        defaultClef: 'treble',
+        keys: ['C4','D4','E4','F4','G4','A4','B4','C5'],
+        landmarks: ['C4_treble','G4','C5'],
+        full: ['C4_treble','D4','E4','F4','G4','A4','B4','C5']
+      },
+      bass: {
+        name: 'มือซ้าย (กุญแจฟา)',
+        defaultClef: 'bass',
+        keys: ['C3','D3','E3','F3','G3','A3','B3','C4'],
+        landmarks: ['C3','F3','C4_bass'],
+        full: ['C3','D3','E3','F3','G3','A3','B3','C4_bass']
+      },
+      both: {
+        name: '2 มือ (C3-C5)',
+        defaultClef: 'treble',
+        keys: ['C3','D3','E3','F3','G3','A3','B3','C4','D4','E4','F4','G4','A4','B4','C5'],
+        landmarks: ['C3','F3','C4_bass','C4_treble','G4','C5'],
+        full: ['C3','D3','E3','F3','G3','A3','B3','C4_bass','C4_treble','D4','E4','F4','G4','A4','B4','C5']
+      }
+    };
+
+    const STAGES = [
+      { id: 0, label: 'ด่าน 1: อุ่นเครื่องจุดอ้างอิง', duration: 60, poolType: 'landmarks', defaultLabels: 'landmarks' },
+      { id: 1, label: 'ด่าน 2: ฝึกอ่านเต็มช่วง', duration: 180, poolType: 'full', defaultLabels: 'landmarks' },
+      { id: 2, label: 'ด่าน 3: ทดสอบปิดชื่อคีย์', duration: 60, poolType: 'full', defaultLabels: 'none' }
+    ];
+
+    const HISTORY_KEY = 'piano_note_trainer_history_v1';
+
+    // State
+    let appMode = 'daily'; // 'daily' | 'free' | 'explore'
+    let focusId = 'treble';
+    let stageIdx = 0;
+    let customWeakPool = null;
+    let labelMode = 'landmarks';
+    let soundEnabled = true;
+    let midiAccess = null;
+    let midiDeviceName = '';
+
+    let stageDuration = 60;
+    let timeLeft = 60;
+    let status = 'ready'; // 'ready' | 'running' | 'paused' | 'done'
+    let timerHandle = null;
+
+    let currentNoteKey = 'G4';
+    let noteShownAt = Date.now();
+    let hintShown = false;
+    let waitingNext = false;
+    let retryQueue = [];
+
+    let stageCorrect = 0;
+    let stageAttempts = 0;
+    let stageReactionMs = 0;
+    let stageTimedCount = 0;
+
+    let dailyCorrect = 0;
+    let dailyAttempts = 0;
+    let dailyReactionMs = 0;
+    let dailyTimedCount = 0;
+    let dailyMisses = {};
+    let lastSummaryText = '';
+    let audioCtx = null;
+
+    // DOM
+    const btnTheme = document.getElementById('btn-theme');
+    const btnMidi = document.getElementById('btn-midi');
+    const midiStatus = document.getElementById('midi-status');
+    const midiLastNote = document.getElementById('midi-last-note');
+    const btnSound = document.getElementById('btn-sound');
+
+    const tabBtns = document.querySelectorAll('.tab-btn');
+    const focusSelect = document.getElementById('focus-select');
+    const stageSelect = document.getElementById('stage-select');
+    const freeDurationSelect = document.getElementById('free-duration-select');
+    const timerControls = document.getElementById('timer-controls');
+    const timerBar = document.getElementById('timer-bar');
+    const timerDisplay = document.getElementById('timer-display');
+    const btnToggleTimer = document.getElementById('btn-toggle-timer');
+    const btnReset = document.getElementById('btn-reset');
+    const statCorrect = document.getElementById('stat-correct');
+    const statSpeed = document.getElementById('stat-speed');
+
+    const staffPanel = document.getElementById('staff-panel');
+    const staffSvg = document.getElementById('staff-svg');
+    const summaryPanel = document.getElementById('summary-panel');
+    const summaryTitle = document.getElementById('summary-title');
+    const summaryBadge = document.getElementById('summary-badge');
+    const sumCorrect = document.getElementById('sum-correct');
+    const sumAcc = document.getElementById('sum-acc');
+    const sumSpeed = document.getElementById('sum-speed');
+    const sumWeak = document.getElementById('sum-weak');
+    const btnCopyResult = document.getElementById('btn-copy-result');
+    const btnDrillWeak = document.getElementById('btn-drill-weak');
+    const btnNextAction = document.getElementById('btn-next-action');
+
+    const feedbackText = document.getElementById('feedback-text');
+    const btnLabels = document.getElementById('btn-labels');
+    const btnHint = document.getElementById('btn-hint');
+    const pianoContainer = document.getElementById('piano-container');
+
+    const historyList = document.getElementById('history-list');
+    const btnCopyLatest = document.getElementById('btn-copy-latest');
+    const btnClearHistory = document.getElementById('btn-clear-history');
+
+    // Audio
+    function playTone(freq, dur = 0.65) {
+      if (!soundEnabled) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const now = audioCtx.currentTime;
+        const osc1 = audioCtx.createOscillator();
+        const osc2 = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        const gain2 = audioCtx.createGain();
+
+        osc1.type = 'triangle';
+        osc1.frequency.setValueAtTime(freq, now);
+        osc2.type = 'sine';
+        osc2.frequency.setValueAtTime(freq * 2, now);
+
+        gain2.gain.setValueAtTime(0.16, now);
+        gain2.gain.exponentialRampToValueAtTime(0.001, now + dur * 0.5);
+
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(0.24, now + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+        osc1.connect(gain);
+        osc2.connect(gain2);
+        gain2.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        osc1.start(now);
+        osc2.start(now);
+        osc1.stop(now + dur + 0.05);
+        osc2.stop(now + dur + 0.05);
+      } catch (e) {}
+    }
+
+    function playChime(full = false) {
+      const notes = full ? [261.63, 329.63, 392.00, 523.25] : [329.63, 392.00, 523.25];
+      notes.forEach((f, i) => setTimeout(() => playTone(f, 0.8), i * 105));
+    }
+
+    // MIDI
+    function midiNoteToName(midiNum) {
+      const name = CHROMATIC[midiNum % 12];
+      const octave = Math.floor(midiNum / 12) - 1;
+      return `${name}${octave}`;
+    }
+
+    function bindMidiInputs() {
+      if (!midiAccess) return;
+      const inputs = Array.from(midiAccess.inputs.values());
+      inputs.forEach((input) => {
+        input.onmidimessage = onMidiMessage;
+      });
+
+      if (inputs.length > 0) {
+        midiDeviceName = inputs.map(i => i.name || 'MIDI Piano').join(', ');
+        btnMidi.textContent = 'เชื่อมต่อ MIDI แล้ว';
+        btnMidi.className = 'btn btn-success';
+        midiStatus.textContent = `[เชื่อมต่อแล้ว] ${midiDeviceName}`;
+        midiStatus.className = 'badge ok';
+
+        // Auto-mute web sound to avoid double audio with real digital piano
+        if (soundEnabled) {
+          soundEnabled = false;
+          btnSound.textContent = 'เสียงเว็บ: ปิด';
+        }
+        setFeedback(`เชื่อมต่อ ${midiDeviceName} เรียบร้อย กดคีย์บนเปียโนจริงได้เลยครับ`, 'success');
+      } else {
+        midiDeviceName = '';
+        btnMidi.textContent = 'เชื่อมเปียโน MIDI';
+        btnMidi.className = 'btn btn-primary';
+        midiStatus.textContent = '[ไม่พบอุปกรณ์] เสียบสาย USB และปิด Synthesia แล้วลองกดเชื่อมใหม่';
+        midiStatus.className = 'badge warn';
+      }
+    }
+
+    function onMidiMessage(e) {
+      const [statusByte, noteNum, velocity] = e.data;
+      const cmd = statusByte & 0xf0;
+      if (cmd !== 0x90 || velocity === 0) return;
+
+      const noteName = midiNoteToName(noteNum);
+      const letter = noteName[0];
+      const thai = noteName.includes('#') ? `${KEY_THAI[letter]}#` : KEY_THAI[letter];
+      midiLastNote.textContent = `MIDI ล่าสุด: ${noteName} (${thai})`;
+
+      if (noteName.includes('#')) {
+        const blackBtn = pianoContainer.querySelector(`[data-black="${noteName}"]`);
+        if (blackBtn) {
+          blackBtn.classList.add('is-pressed');
+          setTimeout(() => blackBtn.classList.remove('is-pressed'), 220);
+        }
+        if (appMode === 'explore') {
+          setFeedback(`กดคีย์ดำ ${noteName} — ใช้กลุ่มคีย์ดำ 2 ตัวหา C (โด) และกลุ่ม 3 ตัวหา F (ฟา)`, 'accent');
+        } else {
+          setFeedback(`MIDI กดคีย์ดำ ${noteName} — แบบฝึกชุดนี้ใช้เฉพาะคีย์ขาวครับ`, 'muted');
+        }
+        return;
+      }
+
+      const btn = pianoContainer.querySelector(`[data-key="${noteName}"]`);
+      if (btn) {
+        btn.classList.add('is-pressed');
+        setTimeout(() => btn.classList.remove('is-pressed'), 160);
+        handleKeyPress(noteName, btn);
+      } else {
+        const allowed = PLANS[focusId].keys;
+        const firstKey = allowed[0];
+        const lastKey = allowed[allowed.length - 1];
+        const target = NOTES[currentNoteKey];
+        const targetMidi = (target.octave + 1) * 12;
+        const dir = noteNum < targetMidi ? 'สูงขึ้น' : 'ต่ำลง';
+        setFeedback(`MIDI กด ${noteName} (อยู่นอกช่วง ${firstKey}-${lastKey}) ลองขยับมือ${dir}ครับ`, 'error');
+      }
+    }
+
+    async function connectMidi() {
+      if (!navigator.requestMIDIAccess) {
+        midiStatus.textContent = '[ไม่รองรับ] กรุณาเปิดด้วย Chrome หรือ Edge';
+        midiStatus.className = 'badge err';
+        setFeedback('เบราว์เซอร์นี้ไม่รองรับ Web MIDI กรุณาเปิดลิงก์นี้ใน Google Chrome หรือ Microsoft Edge ครับ', 'error');
+        return;
+      }
+      try {
+        midiAccess = await navigator.requestMIDIAccess({ sysex: false });
+        midiAccess.onstatechange = () => bindMidiInputs();
+        bindMidiInputs();
+      } catch (err) {
+        btnMidi.textContent = 'เชื่อม MIDI ไม่สำเร็จ';
+        btnMidi.className = 'btn btn-error';
+        midiStatus.textContent = '[ถูกปฏิเสธสิทธิ์] กดไอคอนรูปกุญแจ/ตั้งค่าข้าง URL เพื่ออนุญาต MIDI';
+        midiStatus.className = 'badge err';
+        setFeedback('ไม่สามารถเข้าถึง MIDI ได้ กรุณากดอนุญาต (Allow) สิทธิ์ MIDI ของเบราว์เซอร์แล้วลองใหม่ครับ', 'error');
+      }
+    }
+
+    // Helpers
+    function formatTime(sec) {
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+
+    function updateLabelBtnText() {
+      if (labelMode === 'landmarks') btnLabels.textContent = 'คีย์: จุดอ้างอิง';
+      else if (labelMode === 'all') btnLabels.textContent = 'คีย์: แสดงทั้งหมด';
+      else btnLabels.textContent = 'คีย์: ซ่อนชื่อ';
+    }
+
+    function updateTimerUI() {
+      if (stageDuration === 0) {
+        timerDisplay.textContent = 'อิสระ';
+        timerDisplay.className = 'timer-pill';
+        timerBar.style.width = '100%';
+        timerBar.style.background = 'var(--primary)';
+        return;
+      }
+      timerDisplay.textContent = formatTime(timeLeft);
+      const pct = Math.max(0, (timeLeft / stageDuration) * 100);
+      timerBar.style.width = `${pct}%`;
+
+      if (timeLeft <= 10 && timeLeft > 0) {
+        timerDisplay.className = 'timer-pill urgent';
+        timerBar.style.background = 'var(--error)';
+      } else {
+        timerDisplay.className = 'timer-pill';
+        timerBar.style.background = 'var(--primary)';
+      }
+    }
+
+    function updateLiveStats() {
+      statCorrect.textContent = stageCorrect;
+      if (stageTimedCount > 0) {
+        statSpeed.textContent = `${(stageReactionMs / stageTimedCount / 1000).toFixed(1)} วิ`;
+      } else {
+        statSpeed.textContent = '-';
+      }
+    }
+
+    function setFeedback(text, tone) {
+      feedbackText.textContent = text;
+      feedbackText.className = 'feedback-msg' + (tone && tone !== 'muted' ? ` ${tone}` : '');
+    }
+
+    function getActivePool() {
+      if (customWeakPool && customWeakPool.length > 0) return customWeakPool;
+      const plan = PLANS[focusId];
+      if (appMode === 'daily') {
+        const stage = STAGES[stageIdx];
+        return stage.poolType === 'landmarks' ? plan.landmarks : plan.full;
+      }
+      return plan.full;
+    }
+
+    function pickNextNote() {
+      const pool = getActivePool();
+      let next = null;
+
+      if (retryQueue.length > 0) {
+        for (let i = 0; i < retryQueue.length; i++) retryQueue[i].wait -= 1;
+        const dueIdx = retryQueue.findIndex(item => item.wait <= 0 && item.key !== currentNoteKey && pool.includes(item.key));
+        if (dueIdx !== -1) next = retryQueue.splice(dueIdx, 1)[0].key;
+      }
+
+      if (!next) {
+        next = pool[Math.floor(Math.random() * pool.length)];
+        if (pool.length > 1 && next === currentNoteKey) {
+          const filtered = pool.filter(n => n !== currentNoteKey);
+          next = filtered[Math.floor(Math.random() * filtered.length)];
+        }
+      }
+
+      currentNoteKey = next;
+      hintShown = false;
+      waitingNext = false;
+      noteShownAt = Date.now();
+      renderStaff();
+    }
+
+    // Staff Rendering (lineSpacing = 16, step = 8)
+    function renderStaff() {
+      const note = NOTES[currentNoteKey];
+      const clef = note.clef;
+      const linesY = [44, 60, 76, 92, 108];
+
+      let svg = '';
+      for (const y of linesY) {
+        const isLandmarkLine = (clef === 'treble' && y === 92) || (clef === 'bass' && y === 60);
+        const hi = isLandmarkLine && (hintShown || appMode === 'explore');
+        svg += `<line x1="30" y1="${y}" x2="430" y2="${y}" stroke="${hi ? 'var(--primary)' : 'var(--text-muted)'}" stroke-width="${hi ? '2' : '1.3'}" stroke-opacity="${hi ? '0.9' : '0.5'}" />`;
+      }
+
+      svg += `<line x1="30" y1="44" x2="30" y2="108" stroke="var(--text-muted)" stroke-width="1.8" stroke-opacity="0.7" />`;
+      svg += `<line x1="423" y1="44" x2="423" y2="108" stroke="var(--text-muted)" stroke-width="1.3" stroke-opacity="0.7" />`;
+      svg += `<line x1="430" y1="44" x2="430" y2="108" stroke="var(--text-muted)" stroke-width="3.2" stroke-opacity="0.8" />`;
+
+      if (clef === 'treble') {
+        svg += `
+          <g fill="none" stroke="var(--text)" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M 80 119 C 72 128, 60 125, 62 117 C 64 111, 71 114, 70 119" stroke-width="2.4" />
+            <path d="M 80 119 C 82 103, 77 44, 81 26 C 82 19, 90 21, 90 29 C 90 42, 67 60, 62 82 C 59 100, 75 109, 89 103 C 100 98, 100 81, 86 77 C 75 75, 68 85, 73 94 C 76 100, 84 100, 86 94" stroke-width="2.8" />
+            <circle cx="81" cy="92" r="2.6" fill="var(--primary)" stroke="none" opacity="${hintShown || appMode === 'explore' ? '1' : '0.45'}" />
+          </g>
+          <text x="80" y="146" text-anchor="middle" font-size="13" fill="var(--text-muted)">กุญแจซอล (มือขวา)</text>
+        `;
+      } else {
+        svg += `
+          <g fill="none" stroke="var(--text)" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="66" cy="60" r="5.4" fill="var(--text)" stroke="none" />
+            <path d="M 65 59 C 65 44, 86 41, 91 54 C 97 69, 84 88, 61 101" stroke-width="3.4" />
+            <circle cx="105" cy="52" r="3.2" fill="${hintShown || appMode === 'explore' ? 'var(--primary)' : 'var(--text)'}" stroke="none" />
+            <circle cx="105" cy="68" r="3.2" fill="${hintShown || appMode === 'explore' ? 'var(--primary)' : 'var(--text)'}" stroke="none" />
+          </g>
+          <text x="82" y="146" text-anchor="middle" font-size="13" fill="var(--text-muted)">กุญแจฟา (มือซ้าย)</text>
+        `;
+      }
+
+      if (hintShown || appMode === 'explore') {
+        if (clef === 'treble') {
+          svg += `<text x="412" y="96" text-anchor="end" font-size="13" font-weight="600" fill="var(--primary)">G4</text>`;
+          svg += `<text x="412" y="72" text-anchor="end" font-size="13" fill="var(--text-muted)">C5</text>`;
+          svg += `<text x="412" y="128" text-anchor="end" font-size="13" fill="var(--text-muted)">C4</text>`;
+        } else {
+          svg += `<text x="412" y="64" text-anchor="end" font-size="13" font-weight="600" fill="var(--primary)">F3</text>`;
+          svg += `<text x="412" y="88" text-anchor="end" font-size="13" fill="var(--text-muted)">C3</text>`;
+          svg += `<text x="412" y="32" text-anchor="end" font-size="13" fill="var(--text-muted)">C4</text>`;
+        }
+      }
+
+      let tag = '';
+      if (appMode === 'explore') tag = '[โหมดกดดูตำแหน่ง]';
+      else if (customWeakPool) tag = '[ซ้อมตัวที่พลาด]';
+      else if (appMode === 'daily') tag = `[${STAGES[stageIdx].label}]`;
+      else tag = '[ฝึกอิสระ]';
+      svg += `<text x="424" y="20" text-anchor="end" font-size="13" fill="var(--text-muted)">${tag}</text>`;
+
+      const nx = 246;
+      const ny = note.y;
+      const stemDown = ny <= 76;
+
+      if (note.ledger !== null) {
+        svg += `<line x1="${nx - 20}" y1="${note.ledger}" x2="${nx + 20}" y2="${note.ledger}" stroke="var(--text)" stroke-width="1.8" />`;
+      }
+      if (stemDown) {
+        svg += `<line x1="${nx - 8.5}" y1="${ny + 2}" x2="${nx - 8.5}" y2="${ny + 40}" stroke="var(--text)" stroke-width="2.2" stroke-linecap="round" />`;
+      } else {
+        svg += `<line x1="${nx + 8.5}" y1="${ny - 2}" x2="${nx + 8.5}" y2="${ny - 40}" stroke="var(--text)" stroke-width="2.2" stroke-linecap="round" />`;
+      }
+      const headFill = appMode === 'explore' ? 'var(--primary)' : 'var(--text)';
+      svg += `<ellipse cx="${nx}" cy="${ny}" rx="9.8" ry="7.2" transform="rotate(-18 ${nx} ${ny})" fill="${headFill}" />`;
+
+      if (appMode === 'explore') {
+        svg += `<text x="${nx + 24}" y="${ny + 5}" font-size="15" font-weight="700" fill="var(--primary)">${note.id} (${note.thai})</text>`;
+      }
+
+      staffSvg.innerHTML = svg;
+    }
+
+    function renderPiano() {
+      const whiteKeys = PLANS[focusId].keys;
+      const count = whiteKeys.length;
+      pianoContainer.innerHTML = '';
+      pianoContainer.style.minWidth = count > 9 ? '560px' : '300px';
+
+      whiteKeys.forEach((keyId) => {
+        const letter = keyId[0];
+        const octave = keyId[1];
+        const isLandmarkKey = letter === 'C' || letter === 'F';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.dataset.key = keyId;
+        btn.className = 'piano-white';
+
+        let showLabel = false;
+        if (labelMode === 'all') showLabel = true;
+        else if (labelMode === 'landmarks' && isLandmarkKey) showLabel = true;
+
+        if (showLabel) {
+          const isSmall = count > 9;
+          btn.innerHTML = `
+            <span class="key-letter ${isLandmarkKey ? 'landmark' : ''}">${letter}${letter === 'C' ? octave : ''}</span>
+            ${!isSmall ? `<span class="key-thai">${KEY_THAI[letter]}</span>` : ''}
+          `;
+        }
+
+        btn.addEventListener('click', () => handleKeyPress(keyId, btn));
+        pianoContainer.appendChild(btn);
+      });
+
+      const whiteWidthPct = 100 / count;
+      const blackWidthPct = whiteWidthPct * 0.62;
+      const hasSharpRight = new Set(['C', 'D', 'F', 'G', 'A']);
+
+      whiteKeys.forEach((keyId, idx) => {
+        if (idx === count - 1) return;
+        const letter = keyId[0];
+        const octave = keyId[1];
+        if (!hasSharpRight.has(letter)) return;
+        const sharpId = `${letter}#${octave}`;
+        const blackBtn = document.createElement('button');
+        blackBtn.type = 'button';
+        blackBtn.dataset.black = sharpId;
+        blackBtn.setAttribute('aria-label', sharpId);
+        blackBtn.className = 'piano-black';
+        blackBtn.style.width = `${blackWidthPct}%`;
+        blackBtn.style.left = `${(idx + 1) * whiteWidthPct - blackWidthPct / 2}%`;
+        blackBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (BLACK_FREQS[sharpId]) playTone(BLACK_FREQS[sharpId], 0.5);
+        });
+        pianoContainer.appendChild(blackBtn);
+      });
+    }
+
+    function keyIdToNoteKey(keyId) {
+      if (keyId === 'C4') {
+        return PLANS[focusId].defaultClef === 'bass' ? 'C4_bass' : 'C4_treble';
+      }
+      return keyId;
+    }
+
+    function startTimer() {
+      if (status === 'running') return;
+      status = 'running';
+      noteShownAt = Date.now();
+      btnToggleTimer.textContent = 'พัก';
+      if (stageDuration === 0) return;
+
+      if (timerHandle) clearInterval(timerHandle);
+      timerHandle = setInterval(() => {
+        if (status !== 'running') return;
+        timeLeft -= 1;
+        updateTimerUI();
+        if (timeLeft <= 0) {
+          timeLeft = 0;
+          updateTimerUI();
+          finishCurrentStage();
+        }
+      }, 1000);
+    }
+
+    function pauseTimer() {
+      status = 'paused';
+      btnToggleTimer.textContent = 'ต่อ';
+      setFeedback('พักเวลาไว้ชั่วคราว กด "ต่อ" เมื่อพร้อมลุยต่อครับ', 'accent');
+    }
+
+    function handleKeyPress(keyId, btnEl) {
+      const pressedNote = NOTES[keyId === 'C4' ? 'C4_treble' : keyId];
+      if (pressedNote) playTone(pressedNote.freq, 0.65);
+
+      if (appMode === 'explore') {
+        document.querySelectorAll('.piano-white').forEach(el => el.classList.remove('is-selected'));
+        btnEl.classList.add('is-selected');
+        currentNoteKey = keyIdToNoteKey(keyId);
+        const note = NOTES[currentNoteKey];
+        renderStaff();
+        setFeedback(`${note.id} (${note.thai}) — ${note.hint}`, 'accent');
+        return;
+      }
+
+      if (status === 'done') return;
+      if (status === 'paused') {
+        setFeedback('กำลังพักเวลาอยู่ กดปุ่ม "ต่อ" เพื่อจับเวลาต่อครับ', 'accent');
+        return;
+      }
+
+      const wasReady = status === 'ready';
+      if (wasReady) startTimer();
+      if (waitingNext) return;
+
+      const target = NOTES[currentNoteKey];
+      const targetKeyId = target.keyId || target.id;
+      stageAttempts += 1;
+      dailyAttempts += 1;
+
+      if (keyId === targetKeyId) {
+        waitingNext = true;
+        stageCorrect += 1;
+        dailyCorrect += 1;
+        let speedLabel = '';
+        if (!wasReady) {
+          const elapsed = Math.min(Date.now() - noteShownAt, 15000);
+          stageReactionMs += elapsed;
+          stageTimedCount += 1;
+          dailyReactionMs += elapsed;
+          dailyTimedCount += 1;
+          speedLabel = ` — ${(elapsed / 1000).toFixed(1)} วิ`;
+        }
+        updateLiveStats();
+
+        btnEl.classList.add('is-correct');
+        setFeedback(`ถูก! ${target.id} (${target.thai})${speedLabel}`, 'success');
+
+        setTimeout(() => {
+          btnEl.classList.remove('is-correct');
+          if (status === 'running') pickNextNote();
+        }, 360);
+      } else {
+        dailyMisses[currentNoteKey] = (dailyMisses[currentNoteKey] || 0) + 1;
+        if (!retryQueue.some(r => r.key === currentNoteKey)) {
+          retryQueue.push({ key: currentNoteKey, wait: 2 });
+        }
+
+        btnEl.classList.add('is-wrong');
+        setTimeout(() => btnEl.classList.remove('is-wrong'), 320);
+
+        const pressedThai = KEY_THAI[keyId[0]];
+        const dir = pressedNote && pressedNote.freq < target.freq ? 'สูงขึ้น' : 'ต่ำลง';
+        setFeedback(`ที่กดคือ ${keyId} (${pressedThai}) ลองขยับ${dir} หรือกด "คำใบ้"`, 'error');
+      }
+    }
+
+    function saveHistory(entry) {
+      try {
+        const raw = localStorage.getItem(HISTORY_KEY);
+        const list = raw ? JSON.parse(raw) : [];
+        list.unshift(entry);
+        localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(0, 12)));
+        renderHistory();
+      } catch (e) {}
+    }
+
+    function renderHistory() {
+      try {
+        const raw = localStorage.getItem(HISTORY_KEY);
+        const list = raw ? JSON.parse(raw) : [];
+        if (list.length === 0) {
+          historyList.innerHTML = '<div style="font-size: 0.82rem; color: var(--text-muted);">ยังไม่มีประวัติการซ้อม พอซ้อมครบเวลา ระบบจะบันทึกไว้ให้อัตโนมัติครับ</div>';
+          btnCopyLatest.classList.add('hidden');
+          return;
+        }
+        btnCopyLatest.classList.remove('hidden');
+        historyList.innerHTML = list.map((item) => `
+          <div class="history-item">
+            <div>
+              <strong>${item.label}</strong>
+              <span style="color: var(--text-muted); margin-left: 6px;">${item.time}</span>
+            </div>
+            <div style="font-family: ui-monospace, monospace;">
+              ถูก <strong>${item.correct}</strong> | แม่น <strong>${item.acc}%</strong> | เฉลี่ย <strong>${item.speed}</strong> | พลาด: ${item.weak}
+            </div>
+          </div>
+        `).join('');
+      } catch (e) {
+        historyList.innerHTML = '';
+      }
+    }
+
+    function finishCurrentStage() {
+      clearInterval(timerHandle);
+      timerHandle = null;
+      status = 'done';
+      btnToggleTimer.textContent = 'หมดเวลา';
+
+      const isFinalDaily = appMode === 'daily' && !customWeakPool && stageIdx === STAGES.length - 1;
+      playChime(isFinalDaily);
+
+      staffPanel.classList.add('hidden');
+      summaryPanel.classList.remove('hidden');
+
+      const useDaily = isFinalDaily;
+      const c = useDaily ? dailyCorrect : stageCorrect;
+      const a = useDaily ? dailyAttempts : stageAttempts;
+      const ms = useDaily ? dailyReactionMs : stageReactionMs;
+      const tc = useDaily ? dailyTimedCount : stageTimedCount;
+      const acc = a === 0 ? 0 : Math.round((c / a) * 100);
+      const avgSec = tc > 0 ? ms / tc / 1000 : null;
+      const speedText = avgSec !== null ? `${avgSec.toFixed(1)} วิ/ตัว` : '-';
+      const passed = c > 0 && acc >= 90 && (avgSec === null || avgSec <= 2.0);
+
+      let labelTitle = '';
+      if (customWeakPool) {
+        labelTitle = 'ซ้อมตัวที่พลาด (1 นาที)';
+        summaryTitle.textContent = '[ครบ 1 นาที] สรุปการซ้อมตัวที่พลาด';
+      } else if (isFinalDaily) {
+        labelTitle = `${PLANS[focusId].name} - ครบ 3 ด่าน (5 นาที)`;
+        summaryTitle.textContent = '[ครบ 5 นาที] สรุปการซ้อมประจำวัน';
+      } else if (appMode === 'daily') {
+        labelTitle = `${PLANS[focusId].name} - ${STAGES[stageIdx].label}`;
+        summaryTitle.textContent = `[จบ${STAGES[stageIdx].label}]`;
+      } else {
+        labelTitle = `${PLANS[focusId].name} - ฝึกอิสระ`;
+        summaryTitle.textContent = '[หมดเวลา] สรุปผลการฝึกอิสระ';
+      }
+
+      if (c === 0) {
+        summaryBadge.textContent = 'ยังไม่ได้กดตอบ';
+        summaryBadge.className = 'badge';
+      } else if (passed) {
+        summaryBadge.textContent = 'ผ่านเกณฑ์ (< 2.0 วิ | 90%+)';
+        summaryBadge.className = 'badge ok';
+      } else {
+        summaryBadge.textContent = 'กำลังพัฒนา (เป้า < 2.0 วิ | 90%+)';
+        summaryBadge.className = 'badge warn';
+      }
+
+      sumCorrect.textContent = `${c} ตัว`;
+      sumAcc.textContent = `${acc}%`;
+      sumSpeed.textContent = speedText;
+
+      const missedEntries = Object.entries(dailyMisses).sort((x, y) => y[1] - x[1]);
+      let weakStr = 'ไม่มี';
+      if (missedEntries.length > 0) {
+        weakStr = missedEntries.slice(0, 4).map(([k, cnt]) => `${NOTES[k].id}(${NOTES[k].thai}) x${cnt}`).join(', ');
+        sumWeak.textContent = `พลาดบ่อย: ${weakStr}`;
+        btnDrillWeak.classList.remove('hidden');
+      } else {
+        sumWeak.textContent = c > 0 ? 'ยอดเยี่ยม ไม่มีโน้ตที่พลาดเลย!' : 'ลองเริ่มรอบใหม่ได้เลยครับ';
+        btnDrillWeak.classList.add('hidden');
+      }
+
+      lastSummaryText = `ผลซ้อมเปียโน [${labelTitle}]: ถูก ${c} ตัว | แม่นยำ ${acc}% | เฉลี่ย ${speedText} | พลาดบ่อย: ${weakStr}`;
+
+      if (c > 0) {
+        const nowStr = new Date().toLocaleString('th-TH', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+        saveHistory({ label: labelTitle, time: nowStr, correct: c, acc, speed: speedText, weak: weakStr, summaryText: lastSummaryText });
+      }
+
+      if (appMode === 'daily' && !customWeakPool && stageIdx < STAGES.length - 1) {
+        btnNextAction.textContent = `ไป${STAGES[stageIdx + 1].label}`;
+      } else {
+        btnNextAction.textContent = 'เริ่มรอบใหม่';
+      }
+
+      setFeedback('ครบเวลาแล้ว กด "คัดลอกผลสรุป" ส่งกลับไปในแชทให้ผมช่วยวิเคราะห์ได้ครับ', 'accent');
+    }
+
+    function resetSession(idx = stageIdx, weakPool = null, resetDaily = false) {
+      if (timerHandle) {
+        clearInterval(timerHandle);
+        timerHandle = null;
+      }
+      if (resetDaily) {
+        dailyCorrect = 0;
+        dailyAttempts = 0;
+        dailyReactionMs = 0;
+        dailyTimedCount = 0;
+        dailyMisses = {};
+      }
+
+      customWeakPool = weakPool;
+      stageIdx = idx;
+      stageSelect.value = String(idx);
+      stageCorrect = 0;
+      stageAttempts = 0;
+      stageReactionMs = 0;
+      stageTimedCount = 0;
+      retryQueue = [];
+
+      if (appMode === 'explore') {
+        stageDuration = 0;
+        timeLeft = 0;
+        status = 'ready';
+        stageSelect.classList.add('hidden');
+        freeDurationSelect.classList.add('hidden');
+        timerControls.classList.add('hidden');
+        btnHint.classList.add('hidden');
+        summaryPanel.classList.add('hidden');
+        staffPanel.classList.remove('hidden');
+
+        currentNoteKey = PLANS[focusId].landmarks[0];
+        renderPiano();
+        renderStaff();
+        const n = NOTES[currentNoteKey];
+        setFeedback(`โหมดกดดูตำแหน่ง: กดคีย์ใดก็ได้บนเปียโนจริงหรือหน้าจอ (ตอนนี้: ${n.id} ${n.thai})`, 'accent');
+        return;
+      }
+
+      timerControls.classList.remove('hidden');
+      btnHint.classList.remove('hidden');
+
+      if (appMode === 'daily') {
+        stageSelect.classList.remove('hidden');
+        freeDurationSelect.classList.add('hidden');
+        if (customWeakPool) {
+          stageDuration = 60;
+          labelMode = 'landmarks';
+        } else {
+          stageDuration = STAGES[stageIdx].duration;
+          labelMode = STAGES[stageIdx].defaultLabels;
+        }
+      } else {
+        stageSelect.classList.add('hidden');
+        freeDurationSelect.classList.remove('hidden');
+        stageDuration = customWeakPool ? 60 : parseInt(freeDurationSelect.value, 10);
+      }
+
+      timeLeft = stageDuration;
+      status = 'ready';
+      btnToggleTimer.textContent = 'เริ่ม';
+      summaryPanel.classList.add('hidden');
+      staffPanel.classList.remove('hidden');
+
+      updateLabelBtnText();
+      updateTimerUI();
+      updateLiveStats();
+      renderPiano();
+      pickNextNote();
+
+      if (midiDeviceName) {
+        setFeedback(`พร้อมซ้อม (${midiDeviceName}) กดคีย์บนเปียโนจริงเพื่อเริ่มจับเวลาได้ทันที`, 'success');
+      } else {
+        setFeedback('กด "เชื่อมเปียโน MIDI" ด้านบน หรือกดคีย์บนหน้าจอเพื่อเริ่มจับเวลาได้เลย', 'muted');
+      }
+    }
+
+    // Event bindings
+    btnTheme.addEventListener('click', () => {
+      const root = document.documentElement;
+      const current = root.getAttribute('data-theme');
+      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      const isDarkNow = current === 'dark' || (!current && prefersDark);
+      root.setAttribute('data-theme', isDarkNow ? 'light' : 'dark');
+    });
+
+    btnMidi.addEventListener('click', connectMidi);
+
+    btnSound.addEventListener('click', () => {
+      soundEnabled = !soundEnabled;
+      btnSound.textContent = soundEnabled ? 'เสียงเว็บ: เปิด' : 'เสียงเว็บ: ปิด';
+    });
+
+    tabBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        appMode = btn.dataset.mode;
+        tabBtns.forEach(b => b.classList.toggle('active', b === btn));
+        resetSession(0, null, true);
+      });
+    });
+
+    focusSelect.addEventListener('change', () => {
+      focusId = focusSelect.value;
+      resetSession(0, null, true);
+    });
+
+    stageSelect.addEventListener('change', () => {
+      resetSession(parseInt(stageSelect.value, 10), null, false);
+    });
+
+    freeDurationSelect.addEventListener('change', () => {
+      resetSession(0, null, false);
+    });
+
+    btnToggleTimer.addEventListener('click', () => {
+      if (status === 'ready' || status === 'paused') startTimer();
+      else if (status === 'running') pauseTimer();
+    });
+
+    btnReset.addEventListener('click', () => {
+      resetSession(stageIdx, null, appMode !== 'daily' || stageIdx === 0);
+    });
+
+    btnNextAction.addEventListener('click', () => {
+      if (appMode === 'daily' && !customWeakPool && stageIdx < STAGES.length - 1) {
+        resetSession(stageIdx + 1, null, false);
+      } else {
+        resetSession(0, null, true);
+      }
+    });
+
+    btnDrillWeak.addEventListener('click', () => {
+      const missedKeys = Object.keys(dailyMisses);
+      if (missedKeys.length > 0) resetSession(stageIdx, missedKeys, false);
+    });
+
+    async function copyText(text, btnEl, defaultText) {
+      try {
+        await navigator.clipboard.writeText(text);
+        btnEl.textContent = 'คัดลอกแล้ว';
+        setTimeout(() => { btnEl.textContent = defaultText; }, 1500);
+      } catch (e) {
+        setFeedback(text, 'accent');
+      }
+    }
+
+    btnCopyResult.addEventListener('click', () => copyText(lastSummaryText, btnCopyResult, 'คัดลอกผลสรุป'));
+
+    btnCopyLatest.addEventListener('click', () => {
+      try {
+        const list = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
+        if (list.length > 0) copyText(list[0].summaryText, btnCopyLatest, 'คัดลอกผลล่าสุด');
+      } catch (e) {}
+    });
+
+    btnClearHistory.addEventListener('click', () => {
+      try {
+        localStorage.removeItem(HISTORY_KEY);
+        renderHistory();
+      } catch (e) {}
+    });
+
+    btnLabels.addEventListener('click', () => {
+      if (labelMode === 'landmarks') labelMode = 'all';
+      else if (labelMode === 'all') labelMode = 'none';
+      else labelMode = 'landmarks';
+      updateLabelBtnText();
+      renderPiano();
+    });
+
+    btnHint.addEventListener('click', () => {
+      if (status === 'done' || appMode === 'explore') return;
+      hintShown = true;
+      renderStaff();
+      setFeedback(`คำใบ้: ${NOTES[currentNoteKey].hint}`, 'accent');
+    });
+
+    // Init
+    renderHistory();
+    resetSession(0, null, true);
+  </script>
+</body>
+</html>
